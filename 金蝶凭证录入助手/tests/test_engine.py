@@ -275,7 +275,13 @@ def test_validate() -> int:
     rows = [{"订单号": "A", engine.MONEY_FIELD: "1.00"}]
 
     checks = [
-        ("没填科目", engine.VoucherSpec(account="", assists=[A("订单号")]), True),
+        # ★ 科目代码不是必填：领料单这类单据没有科目栏，不该拦
+        ("没有科目代码栏的单据",
+         engine.VoucherSpec(account="", assists=[A("订单号")]), False),
+        ("科目代码行存在但值为空",
+         engine.VoucherSpec(account="",
+                            assists=[A(engine.ACCOUNT_FIELD, "fixed", ""),
+                                     A("订单号")]), True),
         ("一个辅助核算都没加",
          engine.VoucherSpec(account="4101", assists=[]), True),
         ("固定值为空",
@@ -488,13 +494,13 @@ def test_account_step() -> int:
         failed += 1
         print(f"    [不符] 科目被录了 {typed.count('1243.05')} 次：{typed[:3]}")
 
-    # 3) 两处都没有
+    # 3) 两处都没有 —— 无科目栏的单据（领料单等）应该顺利通过
     try:
         engine.VoucherSpec(assists=[A("订单号"), _E]).validate([ROW])
-        failed += 1
-        print("    [不符] 没有科目本该报错")
+        print("    [通过] 没有科目栏的单据也能校验通过")
     except ValueError as e:
-        print(f"    [通过] 没有科目会报错：{str(e).splitlines()[0][:30]}")
+        failed += 1
+        print(f"    [不符] 无科目栏被误拦：{str(e).splitlines()[0][:30]}")
 
     # 4) 预览里不再单独出现「科目 xxx」这一节
     txt = engine.sequence_text(new, ROW)

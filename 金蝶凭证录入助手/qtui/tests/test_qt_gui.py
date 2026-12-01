@@ -6,7 +6,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -186,6 +186,50 @@ class TestQtGUI(unittest.TestCase):
         qss = build_qss("light")
         self.assertIn("QLineEdit#InputField", qss)
         self.assertIn("#f2f6fc", qss)   # 淡蓝底已代入，不是残留占位符
+
+    def test_20_恢复默认步骤(self):
+        # 她那份配置缺了科目代码行 → 应能一键恢复
+        for r in list(self.w.rows):
+            if r.name.text() in (engine.ACCOUNT_FIELD, "客户号"):
+                self.w._remove(r)
+        names = [r.name.text() for r in self.w.rows
+                 if r.kind_cb.currentText() == "录入数据"]
+        self.assertNotIn(engine.ACCOUNT_FIELD, names)
+        orig = QMessageBox.question
+        QMessageBox.question = lambda *a, **k: QMessageBox.Yes
+        try:
+            self.w.on_reset_steps()
+        finally:
+            QMessageBox.question = orig
+        names = [r.name.text() for r in self.w.rows
+                 if r.kind_cb.currentText() == "录入数据"]
+        self.assertIn(engine.ACCOUNT_FIELD, names)
+        self.assertIn("客户号", names)
+        self.assertEqual(len(self.w.rows), 11)
+
+    def test_19_预览随解析填充(self):
+        # 她截图的现象：解析出 2 列 14 行，预览却一直空白
+        self.w.txt_data.setPlainText(
+            "订单号\t金额\nA001\t100\nA002\t200")
+        self.w.on_parse()
+        self.assertEqual(self.w.table.rowCount(), 2)
+        self.assertGreaterEqual(self.w.table.columnCount(), 2)
+        # 表头 = 步骤里的字段名；单元格 = resolve 后的值
+        heads = [self.w.table.horizontalHeaderItem(j).text()
+                 for j in range(self.w.table.columnCount())]
+        self.assertIn(engine.MONEY_FIELD, heads)
+        self.assertIn("订单号", heads)
+        found = [self.w.table.item(i, heads.index("订单号")).text()
+                 for i in range(2)]
+        # 订单号默认勾了「小写」→ 预览显示的就是实际要录进去的小写值
+        self.assertEqual(sorted(found), ["a001", "a002"])
+        # 改列对应 → 金额这一列的数据变空（表头由步骤决定，不变）
+        mj = heads.index(engine.MONEY_FIELD)
+        self.assertEqual([self.w.table.item(i, mj).text() for i in range(2)],
+                         ["100", "200"])
+        self.w.col_vars["金额"].setCurrentText(engine.IGNORE_COLUMN)
+        self.assertEqual([self.w.table.item(i, mj).text() for i in range(2)],
+                         ["", ""])
 
     def test_15_更多设置三项已接回(self):
         self.assertEqual(self.w.spin_pace.minimum(), 0.2)

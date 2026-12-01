@@ -26,7 +26,7 @@ import templates as tpl
 from .step_row import StepRow, KIND_FIELD, MODE_FIXED
 from .theme import build_qss, THEMES
 
-APP_VERSION = "2026-12-01.1-qt1"
+APP_VERSION = "2026-12-01.3-qt1"
 BASE_W, BASE_H = 1240, 840
 
 
@@ -145,6 +145,9 @@ class MainWindow(QMainWindow):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, k=kw: self.add_row(**k))
             bar.addWidget(b)
+        b = QPushButton("恢复默认步骤")
+        b.clicked.connect(self.on_reset_steps)
+        bar.addWidget(b)
         box.addLayout(bar)
         lay.addWidget(card, 1)
 
@@ -283,6 +286,17 @@ class MainWindow(QMainWindow):
             else:
                 self.add_row(kind="按键", key=item[1], note=item[3], times=item[4])
 
+    def on_reset_steps(self):
+        """一键恢复默认 11 步 —— 删错行（比如科目代码）时不用手工重建。"""
+        answer = QMessageBox.question(
+            self, "恢复默认步骤",
+            "把步骤列表恢复成默认 11 行（摘要/科目代码/客户号/订单号/商品类别/金额 + 回车）？\n\n"
+            "当前的步骤会被替换；粘贴的数据和列对应不受影响。",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer == QMessageBox.Yes:
+            self._init_default_rows()
+            self.log("[步骤] 已恢复默认配置（含科目代码）")
+
     def clear_rows(self):
         while self.rows_box.count():
             it = self.rows_box.takeAt(0)
@@ -373,6 +387,8 @@ class MainWindow(QMainWindow):
         self._pending_seq = text
         if hasattr(self, "lbl_seq"):
             self.lbl_seq.setText(text)
+        if hasattr(self, "table"):
+            self._refresh_preview()
 
     def current_spec(self) -> engine.VoucherSpec:
         return engine.VoucherSpec(
@@ -521,12 +537,14 @@ class MainWindow(QMainWindow):
             cb.addItem(engine.IGNORE_COLUMN)
             cb.addItems(fields)
             cb.setCurrentText(guess.get(col, engine.IGNORE_COLUMN))
+            cb.currentTextChanged.connect(lambda _=None: self._refresh_preview())
             row = QHBoxLayout()
             row.addWidget(QLabel(str(col)))
             row.addWidget(cb, 1)
             self.map_box.addLayout(row)
             self.col_vars[col] = cb
         self.hint_map.setText(f"解析出 {len(self.columns)} 列 / {len(self.raw_rows)} 行")
+        self._refresh_preview()
         self.log(f"解析成功：{len(rows)} 行 × {len(cols)} 列")
         if len(cols) == 1:
             self.log("　只有一列，已认成「列1」。如果你本来粘了多列，"
@@ -570,6 +588,29 @@ class MainWindow(QMainWindow):
                 pass
             out.append((spec, full))
         return out
+
+    def _refresh_preview(self):
+        """⑤ 预览：列 = 步骤里的字段，值 = 该字段在这一行的 resolve。
+
+        ★ 旧 gui.py 有这个方法，Qt 重写时漏了 —— 结果解析出数据后预览永远空白。
+          配置不完整时不清空旧内容，免得她改一步就闪一下。
+        """
+        if not getattr(self, "raw_rows", None):
+            return
+        spec = self.current_spec()
+        fields = spec.normalized_assists()
+        if not fields:
+            return
+        rows = self._mapped_rows()
+        names = [a.name for a in fields]
+        self.table.setColumnCount(len(names))
+        self.table.setHorizontalHeaderLabels(names)
+        self.table.setRowCount(min(len(rows), 500))
+        for i, row in enumerate(rows[:500]):
+            for j, a in enumerate(fields):
+                self.table.setItem(i, j, QTableWidgetItem(a.resolve(row)))
+        self.table.resizeColumnsToContents()
+        self.table.horizontalHeader().setStretchLastSection(True)
 
     # ---------------- 运行 ----------------
     def on_dry_run(self):

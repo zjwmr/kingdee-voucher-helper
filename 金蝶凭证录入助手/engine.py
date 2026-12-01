@@ -237,9 +237,9 @@ class VoucherSpec:
     # ---------- 校验 ----------
     def validate(self, rows=None) -> None:
         """配置或数据有问题就抛 ValueError，界面直接把消息显示出来。"""
-        has_acct = any(a.name == ACCOUNT_FIELD for a in self.normalized_assists())
-        if not self.account.strip() and not has_acct:
-            raise ValueError("还没有【科目代码】—— 点「+ 录入数据」加一行，名字写「科目代码」")
+        # ★ 科目代码不是必填项 —— 有些单据（领料单等）根本没有科目栏。
+        #   列表里有这一行时必须填值（下面的通用校验已经覆盖）；没有就不拦。
+        #   以前这里强制要求，等于逼她为没有科目栏的单据造一个假字段。
 
         if self.side not in SIDES:
             raise ValueError(f"【方向】只能是「{SIDE_DEBIT}」或「{SIDE_CREDIT}」")
