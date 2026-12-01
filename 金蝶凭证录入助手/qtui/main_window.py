@@ -26,12 +26,13 @@ import templates as tpl
 from .step_row import StepRow, KIND_FIELD, MODE_FIXED
 from .theme import build_qss, THEMES
 
-APP_VERSION = "2026-12-01.4-qt1"
+APP_VERSION = "2026-12-01.5-qt1"
 BASE_W, BASE_H = 1240, 840
 
 
 class MainWindow(QMainWindow):
     log_signal = Signal(str)
+    finished_signal = Signal()   # 后台线程 → 主线程恢复按钮（QTimer 不能跨线程建）
 
     def __init__(self):
         super().__init__()
@@ -45,6 +46,7 @@ class MainWindow(QMainWindow):
         self.worker = None
 
         self.log_signal.connect(self._append_log)
+        self.finished_signal.connect(self._finish_run)
         self._build()
         base_font = QFont("Microsoft YaHei UI", 10)
         QApplication.instance().setFont(base_font)
@@ -117,6 +119,9 @@ class MainWindow(QMainWindow):
         self.lbl_tpl.setObjectName("Muted")
         box.addWidget(self.lbl_tpl)
         lay.addWidget(card)
+        # ★ 启动时就要列出已保存的模板 —— 之前从没调过，只有"另存为"之后才刷新，
+        #   看起来就像模板丢了。blockSignals 保证这里不会误触发载入。
+        self._refresh_templates()
 
         # 步骤列表（可滚）
         card, box = self._card("① 录入步骤（从上到下 = 执行顺序）")
@@ -723,13 +728,17 @@ class MainWindow(QMainWindow):
         finally:
             if g:
                 g.detach()
-            # 跨线程更新 UI：用 queued 信号，不直接碰控件
-            QTimer.singleShot(0, self._finish_run)
+            # ★ 跨线程更新 UI：必须用 Signal，不能在后台线程里建 QTimer ——
+            #   Qt 要求 QTimer 属于创建它的线程，跨线程会静默失效，
+            #   结果就是"中止后开始录入永远灰着"。
+            self.finished_signal.emit()
 
     def _finish_run(self):
         self.btn_run.setEnabled(True)
         self.btn_dry.setEnabled(True)
         self.btn_stop.setEnabled(False)
+        # 清掉上次的中止标记，否则下次一点「开始录入」立刻被中止
+        self.stop_flag.clear()
 
     def on_stop(self):
         self.stop_flag.set()

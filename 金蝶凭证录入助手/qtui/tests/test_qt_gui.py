@@ -187,6 +187,37 @@ class TestQtGUI(unittest.TestCase):
         self.assertIn("QLineEdit#InputField", qss)
         self.assertIn("#f2f6fc", qss)   # 淡蓝底已代入，不是残留占位符
 
+    def test_21_启动时列出已有模板(self):
+        import tempfile, shutil
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "我的模板.json"), "w", encoding="utf-8") as f:
+            f.write('{"format":1,"name":"我的模板","steps":[]}')
+        # 直接 patch 方法本身：新窗口在 __init__ 里就该读到模板
+        orig = getattr(MainWindow, "_template_dir")
+        MainWindow._template_dir = lambda self: d
+        try:
+            w2 = MainWindow()
+            items = [w2.cmb_tpl.itemText(i) for i in range(w2.cmb_tpl.count())]
+            self.assertIn("我的模板", items, "启动时模板下拉是空的")
+            w2.close()
+        finally:
+            MainWindow._template_dir = orig
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_22_完成信号恢复按钮(self):
+        # 后台线程不能建 QTimer —— 确认改用信号
+        self.assertTrue(hasattr(self.w, "finished_signal"))
+        self.w.btn_run.setEnabled(False)
+        self.w.btn_stop.setEnabled(True)
+        self.w._finish_run()
+        self.assertTrue(self.w.btn_run.isEnabled())
+        self.assertFalse(self.w.btn_stop.isEnabled())
+        with open(os.path.join(os.path.dirname(os.path.dirname(__file__)),
+                               "main_window.py"), encoding="utf-8") as f:
+            src = f.read()
+        head = src.split("def _work(")[0]
+        self.assertNotIn("QTimer.singleShot(0, self._finish_run)", head)
+
     def test_20_恢复默认步骤(self):
         # 她那份配置缺了科目代码行 → 应能一键恢复
         for r in list(self.w.rows):
