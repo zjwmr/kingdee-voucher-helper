@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+build/
+build_qt3/
+dist/
+dist_qt3/
+日志/
+*.log
+.DS_Store
+Thumbs.db
