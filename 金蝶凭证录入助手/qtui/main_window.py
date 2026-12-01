@@ -26,7 +26,7 @@ import templates as tpl
 from .step_row import StepRow, KIND_FIELD, MODE_FIXED
 from .theme import build_qss, THEMES
 
-APP_VERSION = "2026-12-01.3-qt1"
+APP_VERSION = "2026-12-01.4-qt1"
 BASE_W, BASE_H = 1240, 840
 
 
